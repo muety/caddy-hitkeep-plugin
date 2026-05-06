@@ -3,7 +3,9 @@ package caddy_hitkeep_plugin
 import (
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
+	"time"
 )
 
 // responseWriter is a wrapper around http.ResponseWriter to capture the status of a response, so it can be retrieved by middleware executed after the actual handler
@@ -82,4 +84,29 @@ func parsePrimaryLanguage(header string) string {
 		header = header[:idx]
 	}
 	return strings.TrimSpace(header)
+}
+
+// resolveTrackerVersion returns the plugin's module version if available (e.g. v0.1.0 when built from a tagged release),
+// otherwise dev-<vcs date> or just "dev" when no build info is available at all.
+func resolveTrackerVersion() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "dev"
+	}
+	for _, dep := range bi.Deps {
+		if dep != nil && dep.Path == ModulePath && dep.Version != "" && dep.Version != "(devel)" {
+			return dep.Version
+		}
+	}
+	if bi.Main.Path == ModulePath && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	for _, s := range bi.Settings {
+		if s.Key == "vcs.time" && s.Value != "" {
+			if t, err := time.Parse(time.RFC3339, s.Value); err == nil {
+				return "dev-" + t.UTC().Format("20060102")
+			}
+		}
+	}
+	return "dev"
 }

@@ -18,14 +18,15 @@ import (
 )
 
 const (
-	DefaultBaseUrl  = "https://cloud.hitkeep.eu"
-	TrackerSource   = "caddy-hitkeep-plugin"
-	TrackerVersion  = "0.1.0"
+	DefaultBaseUrl = "https://cloud.hitkeep.eu"
+	TrackerSource  = "caddy-hitkeep-plugin"
+	ModulePath     = "github.com/muety/caddy-hitkeep-plugin"
 )
 
 var (
 	regexStaticAssets *regexp.Regexp
 	sessionNamespace  = uuid.MustParse("0fcd9ae4-4f9d-4b07-9a30-9f3c9a3b3f01")
+	TrackerVersion    = resolveTrackerVersion()
 )
 
 func init() {
@@ -42,20 +43,20 @@ type HitKeepPlugin struct {
 }
 
 type EventPayload struct {
-	Path           string  `json:"path"`
-	SessionID      string  `json:"session_id"`
-	PageID         string  `json:"page_id"`
-	Referrer       string  `json:"referrer,omitempty"`
-	UserAgent      string  `json:"ua,omitempty"`
-	Language       string  `json:"lang,omitempty"`
-	UTMSource      string  `json:"u_src,omitempty"`
-	UTMMedium      string  `json:"u_med,omitempty"`
-	UTMCampaign    string  `json:"u_cmp,omitempty"`
-	UTMTerm        string  `json:"u_trm,omitempty"`
-	UTMContent     string  `json:"u_cnt,omitempty"`
-	TrackerSource  string  `json:"tsrc,omitempty"`
-	TrackerVersion string  `json:"tv,omitempty"`
-	IsUnique       bool    `json:"unique"`
+	Path           string `json:"path"`
+	SessionID      string `json:"session_id"`
+	PageID         string `json:"page_id"`
+	Referrer       string `json:"referrer,omitempty"`
+	UserAgent      string `json:"ua,omitempty"`
+	Language       string `json:"lang,omitempty"`
+	UTMSource      string `json:"u_src,omitempty"`
+	UTMMedium      string `json:"u_med,omitempty"`
+	UTMCampaign    string `json:"u_cmp,omitempty"`
+	UTMTerm        string `json:"u_trm,omitempty"`
+	UTMContent     string `json:"u_cnt,omitempty"`
+	TrackerSource  string `json:"tsrc,omitempty"`
+	TrackerVersion string `json:"tv,omitempty"`
+	IsUnique       bool   `json:"unique"`
 }
 
 func (m HitKeepPlugin) CaddyModule() caddy.ModuleInfo {
@@ -152,7 +153,8 @@ func (m *HitKeepPlugin) recordEvent(r *http.Request, status int) {
 	}
 }
 
-// deriveSessionID produces a stable per-day session UUID for a given visitor (IP + UA) on a given site, so the same visitor maps to the same session within a day without us having to keep any server-side session state.
+// deriveSessionID produces a stable per-day session UUID for a given visitor (IP + UA) on a given site, so the same visitor maps to the same session
+// within a day without us having to keep any server-side session state.
 func deriveSessionID(domain, ip, ua string) string {
 	day := time.Now().UTC().Format("2006-01-02")
 	seed := strings.Join([]string{domain, ip, ua, day}, "|")
