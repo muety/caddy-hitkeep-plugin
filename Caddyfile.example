@@ -1,0 +1,19 @@
+{
+    order hitkeep before file_server
+    order hitkeep before reverse_proxy
+}
+
+http://localhost:8080 {
+    root /tmp/html
+
+    @foo path /foo
+
+    route {
+        hitkeep {
+            domain_name muetsch.io
+            base_url https://cloud.hitkeep.eu
+        }
+        respond @foo "Foo" 200
+        file_server
+    }
+}
