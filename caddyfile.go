@@ -23,6 +23,12 @@ func parseCaddyfile(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error)
 					return nil, h.ArgErr()
 				}
 				p.DomainName = domainName
+			case "api_key":
+				var apiKey string
+				if !h.AllArgs(&apiKey) {
+					return nil, h.ArgErr()
+				}
+				p.APIKey = apiKey
 			case "base_url":
 				var baseUrl string
 				if !h.AllArgs(&baseUrl) {

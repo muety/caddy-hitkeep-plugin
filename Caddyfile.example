@@ -10,6 +10,7 @@ http://localhost:8080 {
 
     route {
         hitkeep {
+            api_key {env.HITKEEP_API_KEY}
             domain_name muetsch.io
             base_url https://cloud.hitkeep.eu
         }

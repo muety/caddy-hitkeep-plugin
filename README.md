@@ -4,18 +4,20 @@
 
 A Caddy v2 plugin to track requests in [HitKeep](https://hitkeep.com) from the server side. Inspired by [caddy-plausible-plugin](https://github.com/muety/caddy-plausible-plugin).
 
+The plugin uses HitKeep's [server-side pageview ingest endpoint](https://hitkeep.com/api/operations/apiingestserverpageview/) (`POST /api/ingest/server/pageview`), which expects a Bearer-token-authenticated, server-to-server request. You will need an API client / personal access token with the `site.manage_data` scope for the site you want to track.
+
 ## Usage
 ```
 hitkeep [<matcher>] {
+    api_key <your-api-token>
     domain_name <your-site-domain>
     base_url <alternative-api-url>
 }
 ```
 
-Both options are optional:
-
-* `domain_name`: The domain of a site you have configured in HitKeep. It is sent as the hostname of the `Origin` header of the ingest request, which is how HitKeep matches the hit to a site. If omitted, the plugin derives it from the incoming request (`X-Forwarded-Host` if present, otherwise `Host`), which is convenient for multi-site setups but requires the request's host to match the domain configured in HitKeep.
-* `base_url`: Defaults to `https://cloud.hitkeep.eu`. Point it at your self-hosted instance if you run one.
+* `api_key` (required): Bearer token used to authenticate against the HitKeep ingest endpoint (can be loaded from envrionment like `api_key {env.HITKEEP_API_KEY}`).
+* `domain_name` (optional): The domain of a site you have configured in HitKeep in case you want to override the tracked request's actual URL.
+* `base_url` (optional): Defaults to `https://cloud.hitkeep.eu`. Point it at your self-hosted instance if you run one.
 
 Because this directive does not come standard with Caddy, you need to [put the directive in order](https://caddyserver.com/docs/caddyfile/options). The correct place is up to you, but usually putting it near the end works if no other terminal directives match the same requests. It's common to pair a HitKeep handler with a `file_server`, so ordering it just before is often a good choice:
 
@@ -51,18 +53,13 @@ http://localhost:8080 {
     @html path_regexp .*\.html$
 
     hitkeep @html {
+        api_key {env.HITKEEP_API_KEY}
         domain_name muetsch.io
     }
 
     file_server
 }
 ```
-
-### Notes
-* Requests resulting in a `4xx`/`5xx` response are skipped.
-* Common static assets (`.css`, `.js`, fonts, images, ...) are skipped.
-* `session_id` is derived from a hash of the visitor's IP, user agent, your site's domain and the current day. Same visitor → same session for the day, no server-side state needed. `page_id` is generated freshly per pageview.
-* UTM parameters are picked up from the request's query string. `Referer` and `Accept-Language` are forwarded as referrer and language. Viewport / screen dimensions cannot be obtained server-side and are omitted.
 
 ## Development
 ### Build

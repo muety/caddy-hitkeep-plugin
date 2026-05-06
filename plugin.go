@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -19,7 +20,7 @@ import (
 
 const (
 	DefaultBaseUrl = "https://cloud.hitkeep.eu"
-	TrackerSource  = "caddy-hitkeep-plugin"
+	IngestPath     = "/api/ingest/server/pageview"
 	ModulePath     = "github.com/muety/caddy-hitkeep-plugin"
 )
 
@@ -37,26 +38,21 @@ func init() {
 type HitKeepPlugin struct {
 	BaseURL    string `json:"base_url,omitempty"`
 	DomainName string `json:"domain_name,omitempty"`
+	APIKey     string `json:"api_key,omitempty"`
 
 	logger *zap.Logger
 	client *http.Client
 }
 
 type EventPayload struct {
-	Path           string `json:"path"`
-	SessionID      string `json:"session_id"`
-	PageID         string `json:"page_id"`
-	Referrer       string `json:"referrer,omitempty"`
-	UserAgent      string `json:"ua,omitempty"`
-	Language       string `json:"lang,omitempty"`
-	UTMSource      string `json:"u_src,omitempty"`
-	UTMMedium      string `json:"u_med,omitempty"`
-	UTMCampaign    string `json:"u_cmp,omitempty"`
-	UTMTerm        string `json:"u_trm,omitempty"`
-	UTMContent     string `json:"u_cnt,omitempty"`
-	TrackerSource  string `json:"tsrc,omitempty"`
-	TrackerVersion string `json:"tv,omitempty"`
-	IsUnique       bool   `json:"unique"`
+	URL       string `json:"url"`
+	Timestamp string `json:"timestamp"`
+	UserAgent string `json:"user_agent"`
+	VisitorIP string `json:"visitor_ip"`
+	SessionID string `json:"session_id,omitempty"`
+	PageID    string `json:"page_id,omitempty"`
+	Referrer  string `json:"referrer,omitempty"`
+	Language  string `json:"language,omitempty"`
 }
 
 func (m HitKeepPlugin) CaddyModule() caddy.ModuleInfo {
@@ -67,6 +63,9 @@ func (m HitKeepPlugin) CaddyModule() caddy.ModuleInfo {
 }
 
 func (m *HitKeepPlugin) Provision(ctx caddy.Context) error {
+	if m.APIKey == "" {
+		return errors.New("api_key is required")
+	}
 	if m.BaseURL == "" {
 		m.BaseURL = DefaultBaseUrl
 	}
@@ -99,28 +98,23 @@ func (m *HitKeepPlugin) recordEvent(r *http.Request, status int) {
 
 	clientIp := extractIp(r)
 	userAgent := r.Header.Get("User-Agent")
-	query := r.URL.Query()
 
 	domain := m.DomainName
 	if domain == "" {
 		domain = extractHost(r)
 	}
+	scheme := extractScheme(r)
+	absoluteUrl := fmt.Sprintf("%s://%s%s", scheme, domain, r.URL.RequestURI())
 
 	event := EventPayload{
-		Path:           r.URL.Path,
-		SessionID:      deriveSessionID(domain, clientIp, userAgent),
-		PageID:         uuid.NewString(),
-		Referrer:       r.Referer(),
-		UserAgent:      userAgent,
-		Language:       parsePrimaryLanguage(r.Header.Get("Accept-Language")),
-		UTMSource:      query.Get("utm_source"),
-		UTMMedium:      query.Get("utm_medium"),
-		UTMCampaign:    query.Get("utm_campaign"),
-		UTMTerm:        query.Get("utm_term"),
-		UTMContent:     query.Get("utm_content"),
-		TrackerSource:  TrackerSource,
-		TrackerVersion: TrackerVersion,
-		IsUnique:       false,
+		URL:       absoluteUrl,
+		Timestamp: time.Now().UTC().Format(time.RFC3339),
+		UserAgent: userAgent,
+		VisitorIP: clientIp,
+		SessionID: deriveSessionID(domain, clientIp, userAgent),
+		PageID:    uuid.NewString(),
+		Referrer:  r.Referer(),
+		Language:  parsePrimaryLanguage(r.Header.Get("Accept-Language")),
 	}
 	eventPayload, err := json.Marshal(event)
 	if err != nil {
@@ -128,18 +122,17 @@ func (m *HitKeepPlugin) recordEvent(r *http.Request, status int) {
 		return
 	}
 
-	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/ingest", m.BaseURL), bytes.NewBuffer(eventPayload))
+	req, err := http.NewRequest(http.MethodPost, m.BaseURL+IngestPath, bytes.NewBuffer(eventPayload))
 	if err != nil {
 		m.logger.Error("failed to construct request", zap.Error(err))
 		return
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Origin", fmt.Sprintf("%s://%s", extractScheme(r), domain))
-	req.Header.Set("X-Forwarded-For", clientIp)
+	req.Header.Set("Authorization", "Bearer "+m.APIKey)
+	req.Header.Set("User-Agent", fmt.Sprintf("caddy-hitkeep-plugin/%s", TrackerVersion))
 
-	m.logger.Debug("sending hitkeep event", zap.String("domain", domain), zap.String("path", event.Path))
+	m.logger.Debug("sending hitkeep server-side pageview", zap.String("url", absoluteUrl))
 
 	res, err := m.client.Do(req)
 	if err != nil {
