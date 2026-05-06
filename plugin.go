@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -67,9 +66,6 @@ func (m HitKeepPlugin) CaddyModule() caddy.ModuleInfo {
 }
 
 func (m *HitKeepPlugin) Provision(ctx caddy.Context) error {
-	if m.DomainName == "" {
-		return errors.New("domain_name is required")
-	}
 	if m.BaseURL == "" {
 		m.BaseURL = DefaultBaseUrl
 	}
@@ -104,9 +100,14 @@ func (m *HitKeepPlugin) recordEvent(r *http.Request, status int) {
 	userAgent := r.Header.Get("User-Agent")
 	query := r.URL.Query()
 
+	domain := m.DomainName
+	if domain == "" {
+		domain = extractHost(r)
+	}
+
 	event := EventPayload{
 		Path:           r.URL.Path,
-		SessionID:      deriveSessionID(m.DomainName, clientIp, userAgent),
+		SessionID:      deriveSessionID(domain, clientIp, userAgent),
 		PageID:         uuid.NewString(),
 		Referrer:       r.Referer(),
 		UserAgent:      userAgent,
@@ -134,10 +135,10 @@ func (m *HitKeepPlugin) recordEvent(r *http.Request, status int) {
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Origin", fmt.Sprintf("https://%s", m.DomainName))
+	req.Header.Set("Origin", fmt.Sprintf("%s://%s", extractScheme(r), domain))
 	req.Header.Set("X-Forwarded-For", clientIp)
 
-	m.logger.Debug("sending hitkeep event", zap.String("domain", m.DomainName), zap.String("path", event.Path))
+	m.logger.Debug("sending hitkeep event", zap.String("domain", domain), zap.String("path", event.Path))
 
 	res, err := m.client.Do(req)
 	if err != nil {
@@ -151,9 +152,7 @@ func (m *HitKeepPlugin) recordEvent(r *http.Request, status int) {
 	}
 }
 
-// deriveSessionID produces a stable per-day session UUID for a given visitor (IP + UA)
-// on a given site, so the same visitor maps to the same session within a day without
-// us having to keep any server-side session state.
+// deriveSessionID produces a stable per-day session UUID for a given visitor (IP + UA) on a given site, so the same visitor maps to the same session within a day without us having to keep any server-side session state.
 func deriveSessionID(domain, ip, ua string) string {
 	day := time.Now().UTC().Format("2006-01-02")
 	seed := strings.Join([]string{domain, ip, ua, day}, "|")

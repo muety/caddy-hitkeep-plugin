@@ -12,8 +12,10 @@ hitkeep [<matcher>] {
 }
 ```
 
-`domain_name` must match the domain of a site you have configured in HitKeep (it is sent as the `Origin` of the ingest request, which is how HitKeep matches the hit to a site).
-`base_url` defaults to `https://cloud.hitkeep.eu`. Point it at your self-hosted instance if you run one.
+Both options are optional:
+
+* `domain_name`: The domain of a site you have configured in HitKeep. It is sent as the hostname of the `Origin` header of the ingest request, which is how HitKeep matches the hit to a site. If omitted, the plugin derives it from the incoming request (`X-Forwarded-Host` if present, otherwise `Host`), which is convenient for multi-site setups but requires the request's host to match the domain configured in HitKeep.
+* `base_url`: Defaults to `https://cloud.hitkeep.eu`. Point it at your self-hosted instance if you run one.
 
 Because this directive does not come standard with Caddy, you need to [put the directive in order](https://caddyserver.com/docs/caddyfile/options). The correct place is up to you, but usually putting it near the end works if no other terminal directives match the same requests. It's common to pair a HitKeep handler with a `file_server`, so ordering it just before is often a good choice:
 
