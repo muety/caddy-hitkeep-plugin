@@ -61,6 +61,16 @@ http://localhost:8080 {
 }
 ```
 
+## Limitations
+
+Be aware though that server-side tracking cannot see everything the browser / JS-based tracker can:
+
+* No viewport / screen size, so device classification (mobile, desktop, tablet) is missing
+* Only HTTP requests are seen: SPA route changes are missed, and API / prefetch requests may be counted if the matcher is too broad
+* No custom events, event-based goals / funnels, web vitals, or visible time
+* Sessions use a per-day hash instead of HitKeep's 30-minute inactivity sessions, which affects visitor and session metrics
+* UTM and QR attribution only apply to requests that carry them in the URL
+
 ## Development
 ### Build
 ```bash
